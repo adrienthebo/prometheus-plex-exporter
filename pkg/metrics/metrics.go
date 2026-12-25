@@ -29,6 +29,7 @@ var (
 		"stream_bitrate",         //
 		"device",                 // Device friendly name
 		"device_type",            //
+		"location",               // lan or wan
 		"user",                   // User name
 		"session",
 	)
@@ -73,6 +74,41 @@ var (
 		nil,
 	)
 
+	MetricBufferEventsTotalDesc = prometheus.NewDesc(
+		"buffer_events_total",
+		"Times a session entered the buffering state",
+		playLabels,
+		nil,
+	)
+
+	MetricBufferingSecondsTotalDesc = prometheus.NewDesc(
+		"buffering_seconds_total",
+		"Total time a session spent buffering",
+		playLabels,
+		nil,
+	)
+
+	MetricSessionBandwidthDesc = prometheus.NewDesc(
+		"session_bandwidth_kbps",
+		"Bandwidth Plex reports for a session's playback in kbps",
+		playLabels,
+		nil,
+	)
+
+	MetricTranscodeSpeedDesc = prometheus.NewDesc(
+		"transcode_speed",
+		"Speed of a session's transcode, where 1.0 is real time",
+		playLabels,
+		nil,
+	)
+
+	MetricTranscodeThrottledDesc = prometheus.NewDesc(
+		"transcode_throttled",
+		"1 if Plex has throttled a session's transcode because it is far enough ahead of playback",
+		playLabels,
+		nil,
+	)
+
 	MetricEstimatedTransmittedBytesTotal = prometheus.NewDesc(
 		"estimated_transmit_bytes_total",
 		"Total estimated bytes transmitted",
@@ -110,49 +146,5 @@ func LibraryStorage(value int64,
 		float64(value),
 		serverType, serverName, serverID,
 		libraryType, libraryName, libraryID,
-	)
-}
-
-func Play(value float64, serverType, serverName, serverID,
-	library, libraryID, libraryType,
-	mediaType,
-	title, childTitle, grandchildTitle,
-	streamType, streamResolution, streamFileResolution, streamBitrate,
-	device, deviceType,
-	user, session string,
-) prometheus.Metric {
-
-	return prometheus.MustNewConstMetric(MetricPlayCountDesc,
-		prometheus.CounterValue,
-		value,
-		serverType, serverName, serverID,
-		library, libraryID, libraryType,
-		mediaType,
-		title, childTitle, grandchildTitle,
-		streamType, streamResolution, streamFileResolution, streamBitrate,
-		device, deviceType,
-		user, session,
-	)
-}
-
-func PlayDuration(value float64, serverType, serverName, serverID,
-	library, libraryID, libraryType,
-	mediaType,
-	title, childTitle, grandchildTitle,
-	streamType, streamResolution, streamFileResolution, streamBitrate,
-	device, deviceType,
-	user, session string,
-) prometheus.Metric {
-
-	return prometheus.MustNewConstMetric(MetricPlaySecondsTotalDesc,
-		prometheus.CounterValue,
-		value,
-		serverType, serverName, serverID,
-		library, libraryID, libraryType,
-		mediaType,
-		title, childTitle, grandchildTitle,
-		streamType, streamResolution, streamFileResolution, streamBitrate,
-		device, deviceType,
-		user, session,
 	)
 }

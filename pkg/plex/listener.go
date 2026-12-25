@@ -68,6 +68,7 @@ func (s *Server) Listen(ctx context.Context, log log.Logger) error {
 
 	events := plex.NewNotificationEvents()
 	events.OnPlaying(s.listener.onPlayingHandler)
+	events.OnTranscodeUpdate(s.listener.onTranscodeUpdate)
 
 	// TODO - Does this automatically reconnect on websocket failure?
 	conn.SubscribeToNotifications(events, ctrlC, onError)
@@ -138,7 +139,14 @@ func (l *plexListener) onPlaying(c plex.NotificationContainer) error {
 			"timestamp", time.Duration(time.Millisecond)*time.Duration(n.ViewOffset))
 
 		l.activeSessions.Update(n.SessionKey, sessionState(n.State), session, &metadata.MediaContainer.Metadata[0])
+		l.activeSessions.LinkTranscode(n.SessionKey, n.TranscodeSession)
 	}
 
 	return nil
+}
+
+func (l *plexListener) onTranscodeUpdate(c plex.NotificationContainer) {
+	for _, t := range c.TranscodeSession {
+		l.activeSessions.UpdateTranscode(t)
+	}
 }
