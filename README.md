@@ -36,6 +36,22 @@ prom-plex-exporter:
 
 A sample dashboard can be found in the [examples](examples/dashboards/Media%20Server.json)
 
+# Session Metrics
+
+The exporter follows sessions through the Plex notification websocket. Each session metric carries the play labels, including the session ID and whether the client is on the `lan` or `wan`.
+
+| Metric | Type | Meaning |
+| --- | --- | --- |
+| `plays_total` | counter | 1 for each session that started playing |
+| `play_seconds_total` | counter | Time the session spent playing |
+| `buffer_events_total` | counter | Times the session entered the buffering state |
+| `buffering_seconds_total` | counter | Time the session spent buffering, including buffering before playback starts |
+| `session_bandwidth_kbps` | gauge | Bandwidth Plex reports for the session |
+| `transcode_speed` | gauge | Transcode speed, where 1.0 is real time; only for transcoded sessions |
+| `transcode_throttled` | gauge | 1 while Plex throttles the transcode because it is far enough ahead of playback |
+
+The gauges disappear when a session stops. The counters remain for one to two minutes after it stops.
+
 # Exporting Metrics
 
 The simplest way to start visualizaing your metrics is with the Free Forever [Grafana Cloud](https://grafana.com/docs/grafana-cloud/) and [Grafana Agent](https://grafana.com/docs/agent/latest/).
