@@ -9,6 +9,16 @@ The exporter is configured via required environment variables:
 - `PLEX_SERVER`: The full URL where your server can be reached, including the scheme and port (if not 80 or 443). For example `http://192.168.0.10:32400` or `https://my.plex.tld`.
 - `PLEX_TOKEN`: A [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/) belonging to the server administrator. 
 
+## Getting a token
+
+The `login` command signs in to plex.tv and prints a token for `PLEX_TOKEN`:
+
+```bash
+docker run --rm -it ghcr.io/adrienthebo/prometheus-plex-exporter login
+```
+
+It prints a link to stderr. Open it, sign in as the server administrator, and the token appears on stdout. The token shows up as its own device, `prometheus-plex-exporter`, under Authorized Devices in your Plex account settings, where you can revoke it.
+
 # Running
 
 The exporter runs via Docker:

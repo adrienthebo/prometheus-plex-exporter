@@ -29,6 +29,10 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	if len(os.Args) > 1 && os.Args[1] == "login" {
+		os.Exit(login(ctx))
+	}
+
 	serverAddress := os.Getenv("PLEX_SERVER")
 	if serverAddress == "" {
 		level.Error(log).Log("msg", "PLEX_SERVER environment variable must be specified")
