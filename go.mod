@@ -23,5 +23,6 @@ require (
 	google.golang.org/protobuf v1.33.0 // indirect
 )
 
-// Replace for fix: https://github.com/jrudio/go-plex-client/pull/56
-replace github.com/jrudio/go-plex-client => github.com/jsclayton/go-plex-client v0.0.0-20230428220949-afd78005d7d3
+// Replace for fixes: https://github.com/jrudio/go-plex-client/pull/56
+// and https://github.com/jrudio/go-plex-client/pull/76
+replace github.com/jrudio/go-plex-client => github.com/adrienthebo/go-plex-client v0.0.0-20261226234246-7914066eafa1
