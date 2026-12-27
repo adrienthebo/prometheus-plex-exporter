@@ -3,6 +3,8 @@ package plex
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -410,5 +412,59 @@ func TestCollect_SessionWithoutMetadataSkipped(t *testing.T) {
 		if mf.GetName() != "estimated_transmit_bytes_total" {
 			t.Errorf("unexpected metric %s", mf.GetName())
 		}
+	}
+}
+
+// A refresh waiting on an unresponsive Plex must not hold up scrapes, which
+// keep reporting the libraries from the last successful refresh.
+func TestCollect_ServesLastLibrariesWhileRefreshWaitsOnPlex(t *testing.T) {
+	requested := make(chan struct{}, 1)
+	release := make(chan struct{})
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case requested <- struct{}{}:
+		default:
+		}
+		<-release
+	}))
+	defer api.Close()
+	defer close(release)
+
+	client, err := NewClient(api.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := newTestServer()
+	server.Client = client
+
+	go server.Refresh()
+	<-requested
+
+	registry := prometheus.NewPedanticRegistry()
+	registry.MustRegister(server)
+
+	type gatherResult struct {
+		mfs []*dto.MetricFamily
+		err error
+	}
+	gathered := make(chan gatherResult, 1)
+	go func() {
+		mfs, err := registry.Gather()
+		gathered <- gatherResult{mfs, err}
+	}()
+
+	select {
+	case result := <-gathered:
+		if result.err != nil {
+			t.Fatalf("gather: %v", result.err)
+		}
+		for _, mf := range result.mfs {
+			if mf.GetName() == "library_duration_total" && len(mf.GetMetric()) == 1 {
+				return
+			}
+		}
+		t.Fatalf("library_duration_total missing for the last known library")
+	case <-time.After(time.Second):
+		t.Fatalf("collect blocked behind a refresh waiting on Plex")
 	}
 }
