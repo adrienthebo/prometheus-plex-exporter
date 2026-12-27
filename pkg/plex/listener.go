@@ -23,12 +23,13 @@ type plexListener struct {
 	log            log.Logger
 }
 
-// minReconnectDelay and maxReconnectDelay bound the wait between attempts to
-// reconnect the notification websocket. The wait doubles after each failed
-// attempt and starts over once a connection succeeds.
+// minRetryDelay and maxRetryDelay bound the wait between attempts to reach
+// Plex: the first refresh at startup, and reconnecting the notification
+// websocket. The wait doubles after each failed attempt and starts over once
+// an attempt succeeds.
 const (
-	minReconnectDelay = time.Second
-	maxReconnectDelay = 30 * time.Second
+	minRetryDelay = time.Second
+	maxRetryDelay = 30 * time.Second
 )
 
 // Listen subscribes to Plex's notification websocket and updates session
@@ -67,14 +68,14 @@ func (s *Server) Listen(ctx context.Context, log log.Logger) error {
 	events.OnPlaying(s.listener.onPlayingHandler)
 	events.OnTranscodeUpdate(s.listener.onTranscodeUpdate)
 
-	delay := minReconnectDelay
+	delay := minRetryDelay
 	for {
 		connected, err := s.listener.subscribe(events, ctrlC)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if connected {
-			delay = minReconnectDelay
+			delay = minRetryDelay
 		}
 
 		level.Warn(log).Log("msg", "plex websocket disconnected, reconnecting", "err", err, "delay", delay)
@@ -83,7 +84,7 @@ func (s *Server) Listen(ctx context.Context, log log.Logger) error {
 			return nil
 		case <-time.After(delay):
 		}
-		delay = min(2*delay, maxReconnectDelay)
+		delay = min(2*delay, maxRetryDelay)
 	}
 }
 

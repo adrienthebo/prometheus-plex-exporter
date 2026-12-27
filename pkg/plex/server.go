@@ -1,11 +1,15 @@
 package plex
 
 import (
+	"context"
+	"errors"
 	"net/url"
 	"sort"
 	"sync"
 	"time"
 
+	"github.com/go-kit/log"
+	"github.com/go-kit/log/level"
 	"github.com/grafana/plexporter/pkg/metrics"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -42,7 +46,11 @@ type StatisticsResources struct {
 	ProcessMemUtil float64 `json:"processMemoryUtilization"`
 }
 
-func NewServer(serverURL, token string) (*Server, error) {
+// NewServer connects to Plex and refreshes its server state every 5 seconds
+// until ctx is done. Plex may be restarting when the exporter starts, so
+// NewServer retries the first refresh with backoff until Plex answers. A
+// rejected token fails at once, since retrying can't fix it.
+func NewServer(ctx context.Context, serverURL, token string, log log.Logger) (*Server, error) {
 	client, err := NewClient(serverURL, token)
 	if err != nil {
 		return nil, err
@@ -56,19 +64,52 @@ func NewServer(serverURL, token string) (*Server, error) {
 		lastBandwidthAt: int(time.Now().Unix()),
 	}
 
-	err = server.Refresh()
-	if err != nil {
-		return nil, err
+	delay := minRetryDelay
+	for {
+		err = server.refresh()
+		if err == nil {
+			break
+		}
+		if errors.Is(err, ErrUnauthorized) {
+			return nil, err
+		}
+
+		level.Warn(log).Log("msg", "cannot reach plex, retrying", "err", err, "delay", delay)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, maxRetryDelay)
 	}
 
 	ticker := time.NewTicker(time.Second * 5)
 	go func() {
-		for range ticker.C {
-			server.Refresh()
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := server.refresh(); err != nil {
+					level.Warn(log).Log("msg", "cannot refresh plex server state", "err", err)
+				}
+			}
 		}
 	}()
 
 	return server, nil
+}
+
+// refresh runs Refresh and records in plex_up whether it succeeded.
+func (s *Server) refresh() error {
+	err := s.Refresh()
+	if err != nil {
+		metrics.PlexUp.Set(0)
+	} else {
+		metrics.PlexUp.Set(1)
+	}
+	return err
 }
 
 // Refresh fetches server and library state from Plex. It holds the server

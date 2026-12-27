@@ -45,14 +45,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	server, err := plex.NewServer(serverAddress, plexToken)
-	if err != nil {
-		level.Error(log).Log("msg", "cannot initialize connection to plex server", "error", err)
-		os.Exit(1)
-	}
-
-	metrics.Register(server)
-
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.Handler())
 	metricsServer := http.Server{
@@ -65,17 +57,27 @@ func main() {
 
 	go func() {
 		level.Info(log).Log("msg", "starting metrics server on "+MetricsServerAddr)
-		err = metricsServer.ListenAndServe()
+		err := metricsServer.ListenAndServe()
 		if !errors.Is(err, http.ErrServerClosed) {
 			level.Error(log).Log("msg", "cannot start metrics server", "error", err)
 		}
 	}()
 
 	exitCode := 0
-	err = server.Listen(ctx, log)
-	if err != nil {
-		level.Error(log).Log("msg", "cannot listen to plex server events", "error", err)
+	server, err := plex.NewServer(ctx, serverAddress, plexToken, log)
+	switch {
+	case ctx.Err() != nil:
+		// Shutdown was requested before Plex answered.
+	case err != nil:
+		level.Error(log).Log("msg", "cannot initialize connection to plex server", "error", err)
 		exitCode = 1
+	default:
+		metrics.Register(server)
+		err = server.Listen(ctx, log)
+		if err != nil {
+			level.Error(log).Log("msg", "cannot listen to plex server events", "error", err)
+			exitCode = 1
+		}
 	}
 
 	level.Debug(log).Log("msg", "shutting down metrics server")

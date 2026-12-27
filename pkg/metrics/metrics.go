@@ -34,6 +34,11 @@ var (
 		"session",
 	)
 
+	PlexUp = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "plex_up",
+		Help: "1 if the last refresh of server state from Plex succeeded, 0 otherwise",
+	})
+
 	ServerInfo = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "server_info",
 	}, append(append([]string(nil), serverLabels...), "version", "platform", "platform_version"))

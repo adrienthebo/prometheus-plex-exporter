@@ -15,6 +15,9 @@ const requestTimeout = 3 * time.Second
 
 var ErrNotFound = errors.New("not found")
 
+// ErrUnauthorized means Plex rejected the token.
+var ErrUnauthorized = errors.New("unauthorized")
+
 type Client struct {
 	Token string
 	URL   *url.URL
@@ -64,6 +67,10 @@ func (c *Client) Do(request *http.Request, data any) error {
 
 	if resp.StatusCode == 404 {
 		return ErrNotFound
+	}
+
+	if resp.StatusCode == 401 {
+		return ErrUnauthorized
 	}
 
 	body, err := io.ReadAll(resp.Body)
