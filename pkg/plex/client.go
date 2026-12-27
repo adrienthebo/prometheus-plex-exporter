@@ -6,7 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 )
+
+// requestTimeout bounds each Plex API request so that an unresponsive server
+// fails a refresh instead of stalling it past the 5 second refresh interval.
+const requestTimeout = 3 * time.Second
 
 var ErrNotFound = errors.New("not found")
 
@@ -26,7 +31,7 @@ func NewClient(serverURL, token string) (*Client, error) {
 	client := &Client{
 		Token:      token,
 		URL:        parsed,
-		httpClient: http.Client{},
+		httpClient: http.Client{Timeout: requestTimeout},
 	}
 
 	return client, nil

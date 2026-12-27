@@ -71,10 +71,11 @@ func NewServer(serverURL, token string) (*Server, error) {
 	return server, nil
 }
 
+// Refresh fetches server and library state from Plex. It holds the server
+// mutex only while storing the results, so Collect keeps serving the last
+// known values while a request to Plex is outstanding. Refresh must not run
+// concurrently with itself: it tracks lastBandwidthAt without the mutex.
 func (s *Server) Refresh() error {
-	s.mtx.Lock()
-	defer s.mtx.Unlock()
-
 	container := struct {
 		MediaContainer struct {
 			FriendlyName      string `json:"friendlyName"`
@@ -100,10 +101,7 @@ func (s *Server) Refresh() error {
 		return err
 	}
 
-	s.ID = container.MediaContainer.MachineIdentifier
-	s.Name = container.MediaContainer.FriendlyName
-	s.Version = container.MediaContainer.Version
-	s.libraries = nil
+	var libraries []*Library
 	for _, provider := range container.MediaContainer.MediaProviders {
 		if provider.Identifier != "com.plexapp.plugins.library" {
 			continue
@@ -116,7 +114,7 @@ func (s *Server) Refresh() error {
 				if !isLibraryDirectoryType(directory.Type) {
 					continue
 				}
-				s.libraries = append(s.libraries, &Library{
+				libraries = append(libraries, &Library{
 					ID:            directory.Identifier,
 					Name:          directory.Title,
 					Type:          directory.Type,
@@ -127,6 +125,13 @@ func (s *Server) Refresh() error {
 			}
 		}
 	}
+
+	s.mtx.Lock()
+	s.ID = container.MediaContainer.MachineIdentifier
+	s.Name = container.MediaContainer.FriendlyName
+	s.Version = container.MediaContainer.Version
+	s.libraries = libraries
+	s.mtx.Unlock()
 
 	err = s.refreshServerInfo()
 	if err != nil {
