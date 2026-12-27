@@ -62,6 +62,10 @@ The exporter follows sessions through the Plex notification websocket. Each sess
 
 The gauges disappear when a session stops. The counters remain for one to two minutes after it stops.
 
+# Plex Availability
+
+The exporter refreshes server and library state from Plex every 5 seconds. `plex_up` is 1 when the last refresh succeeded, and 0 when it failed or none has succeeded yet. If Plex is unreachable when the exporter starts, the exporter serves metrics and retries until Plex answers. It exits at startup if Plex rejects `PLEX_TOKEN`.
+
 # Exporting Metrics
 
 The simplest way to start visualizaing your metrics is with the Free Forever [Grafana Cloud](https://grafana.com/docs/grafana-cloud/) and [Grafana Agent](https://grafana.com/docs/agent/latest/).

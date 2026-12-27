@@ -1,12 +1,16 @@
 package plex
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/go-kit/log"
 	"github.com/grafana/plexporter/pkg/metrics"
 	dto "github.com/prometheus/client_model/go"
 )
@@ -76,5 +80,114 @@ func TestRefreshServerInfo_UpgradeReplacesVersion(t *testing.T) {
 	}
 	if len(versions) != 1 || versions[0] != "1.41.0" {
 		t.Fatalf("server_info versions = %v, want [1.41.0]", versions)
+	}
+}
+
+// plexUp reads the plex_up gauge.
+func plexUp(t *testing.T) float64 {
+	t.Helper()
+
+	m := &dto.Metric{}
+	if err := metrics.PlexUp.Write(m); err != nil {
+		t.Fatal(err)
+	}
+	return value(m)
+}
+
+// Plex may be restarting when the exporter starts. NewServer retries until
+// Plex answers.
+func TestNewServer_RetriesUntilPlexAnswers(t *testing.T) {
+	var attempts atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/media/providers":
+			if attempts.Add(1) == 1 {
+				http.Error(w, "restarting", http.StatusServiceUnavailable)
+				return
+			}
+			fmt.Fprint(w, `{"MediaContainer":{"friendlyName":"laurel","machineIdentifier":"server-id"}}`)
+		case "/":
+			fmt.Fprint(w, `{"MediaContainer":{"version":"1.41.0"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	server, err := NewServer(ctx, api.URL, "token", log.NewNopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := attempts.Load(); got != 2 {
+		t.Fatalf("refresh attempts = %d, want 2", got)
+	}
+	server.mtx.Lock()
+	name := server.Name
+	server.mtx.Unlock()
+	if name != "laurel" {
+		t.Fatalf("server name = %q, want laurel", name)
+	}
+	if got := plexUp(t); got != 1 {
+		t.Fatalf("plex_up = %v, want 1", got)
+	}
+}
+
+// Retrying can't fix a rejected token, so NewServer fails at once.
+func TestNewServer_RejectedTokenFails(t *testing.T) {
+	var attempts atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}))
+	defer api.Close()
+
+	_, err := NewServer(context.Background(), api.URL, "wrong", log.NewNopLogger())
+	if !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("NewServer error = %v, want ErrUnauthorized", err)
+	}
+	if got := attempts.Load(); got != 1 {
+		t.Fatalf("refresh attempts = %d, want 1", got)
+	}
+}
+
+// Shutting down while Plex is unreachable stops the retries.
+func TestNewServer_StopsRetryingOnShutdown(t *testing.T) {
+	attempted := make(chan struct{}, 1)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case attempted <- struct{}{}:
+		default:
+		}
+		http.Error(w, "restarting", http.StatusServiceUnavailable)
+	}))
+	defer api.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		_, err := NewServer(ctx, api.URL, "token", log.NewNopLogger())
+		result <- err
+	}()
+
+	select {
+	case <-attempted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("NewServer never contacted Plex")
+	}
+	cancel()
+
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("NewServer error = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("NewServer didn't return after shutdown")
+	}
+	if got := plexUp(t); got != 0 {
+		t.Fatalf("plex_up = %v, want 0", got)
 	}
 }
