@@ -80,6 +80,7 @@ type TranscodeSession struct {
 	Context              string  `json:"context"`
 	Duration             int64   `json:"duration"`
 	Key                  string  `json:"key"`
+	MaxOffsetAvailable   float64 `json:"maxOffsetAvailable"`
 	Progress             float64 `json:"progress"`
 	Protocol             string  `json:"protocol"`
 	Remaining            int64   `json:"remaining"`

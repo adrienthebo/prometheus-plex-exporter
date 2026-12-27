@@ -45,6 +45,9 @@ type session struct {
 	prevBufferedTime time.Duration
 	bufferEvents     int
 
+	// playhead is the position in the media the player last reported.
+	playhead time.Duration
+
 	transcodeKey string
 }
 
@@ -206,6 +209,21 @@ func (s *sessions) LinkTranscode(sessionID, transcodeID string) {
 	s.sessions[sessionID] = ss
 }
 
+// UpdatePlayhead records the position in the media that the player
+// reported in a playing notification.
+func (s *sessions) UpdatePlayhead(sessionID string, position time.Duration) {
+	s.mtx.Lock()
+	defer s.mtx.Unlock()
+
+	ss, ok := s.sessions[sessionID]
+	if !ok {
+		return
+	}
+
+	ss.playhead = position
+	s.sessions[sessionID] = ss
+}
+
 // UpdateTranscode stores the latest state of a transcode from a
 // transcodeSession.update notification.
 func (s *sessions) UpdateTranscode(t plex.TranscodeSession) {
@@ -238,6 +256,7 @@ func (s *sessions) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metrics.MetricSessionBandwidthDesc
 	ch <- metrics.MetricTranscodeSpeedDesc
 	ch <- metrics.MetricTranscodeThrottledDesc
+	ch <- metrics.MetricTranscodeLeadDesc
 
 	ch <- metrics.MetricEstimatedTransmittedBytesTotal
 }
@@ -293,6 +312,11 @@ func (s *sessions) Collect(ch chan<- prometheus.Metric) {
 
 			ch <- prometheus.MustNewConstMetric(metrics.MetricTranscodeSpeedDesc, prometheus.GaugeValue, transcode.Speed, labelValues...)
 			ch <- prometheus.MustNewConstMetric(metrics.MetricTranscodeThrottledDesc, prometheus.GaugeValue, throttled, labelValues...)
+
+			// maxOffsetAvailable is the end, in seconds of media, of
+			// what the transcode has produced so far.
+			lead := transcode.MaxOffsetAvailable - session.playhead.Seconds()
+			ch <- prometheus.MustNewConstMetric(metrics.MetricTranscodeLeadDesc, prometheus.GaugeValue, lead, labelValues...)
 		}
 	}
 

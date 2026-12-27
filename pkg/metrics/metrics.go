@@ -114,6 +114,13 @@ var (
 		nil,
 	)
 
+	MetricTranscodeLeadDesc = prometheus.NewDesc(
+		"transcode_lead_seconds",
+		"Seconds of media a session's transcode has ready past the position the player last reported",
+		playLabels,
+		nil,
+	)
+
 	MetricEstimatedTransmittedBytesTotal = prometheus.NewDesc(
 		"estimated_transmit_bytes_total",
 		"Total estimated bytes transmitted",

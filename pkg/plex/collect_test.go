@@ -295,6 +295,43 @@ func TestCollect_TranscodeForOtherSessionIgnored(t *testing.T) {
 	requireAbsent(t, gather(t, s), "transcode_speed")
 }
 
+func TestCollect_TranscodeLeadGrowsWhileBuffering(t *testing.T) {
+	s, _ := newCollectingSessions()
+
+	s.set(stateBuffering)
+	s.UpdatePlayhead(testSessionKey, 120*time.Second)
+	s.LinkTranscode(testSessionKey, "abc")
+
+	s.UpdateTranscode(plex.TranscodeSession{Key: "/transcode/sessions/abc", MaxOffsetAvailable: 150.5})
+	requireValue(t, gather(t, s), "transcode_lead_seconds", 30.5)
+
+	s.UpdateTranscode(plex.TranscodeSession{Key: "/transcode/sessions/abc", MaxOffsetAvailable: 160.5})
+	requireValue(t, gather(t, s), "transcode_lead_seconds", 40.5)
+}
+
+func TestCollect_TranscodeLeadNegativeWhenPlayerIsAhead(t *testing.T) {
+	s, _ := newCollectingSessions()
+
+	// After a seek, the player waits on a position the transcode
+	// hasn't reached.
+	s.set(stateBuffering)
+	s.UpdatePlayhead(testSessionKey, 600*time.Second)
+	s.LinkTranscode(testSessionKey, "abc")
+	s.UpdateTranscode(plex.TranscodeSession{Key: "/transcode/sessions/abc", MaxOffsetAvailable: 590})
+
+	requireValue(t, gather(t, s), "transcode_lead_seconds", -10)
+}
+
+func TestUpdatePlayhead_UnknownSessionIgnored(t *testing.T) {
+	s, _ := newCollectingSessions()
+
+	s.UpdatePlayhead(testSessionKey, time.Minute)
+
+	if _, ok := s.sessions[testSessionKey]; ok {
+		t.Fatal("UpdatePlayhead created a session")
+	}
+}
+
 func TestLinkTranscode_UnknownSessionIgnored(t *testing.T) {
 	s, _ := newCollectingSessions()
 
