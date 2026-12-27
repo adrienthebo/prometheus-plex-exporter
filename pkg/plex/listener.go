@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-kit/log"
 	"github.com/go-kit/log/level"
-	"github.com/gorilla/websocket"
 	"github.com/jrudio/go-plex-client"
 )
 
@@ -24,6 +23,17 @@ type plexListener struct {
 	log            log.Logger
 }
 
+// minReconnectDelay and maxReconnectDelay bound the wait between attempts to
+// reconnect the notification websocket. The wait doubles after each failed
+// attempt and starts over once a connection succeeds.
+const (
+	minReconnectDelay = time.Second
+	maxReconnectDelay = 30 * time.Second
+)
+
+// Listen subscribes to Plex's notification websocket and updates session
+// metrics from its events until ctx is done. When the websocket closes or
+// can't connect, as when Plex restarts, Listen reconnects with backoff.
 func (s *Server) Listen(ctx context.Context, log log.Logger) error {
 	s.mtx.Lock()
 	if s.listener != nil {
@@ -53,35 +63,49 @@ func (s *Server) Listen(ctx context.Context, log log.Logger) error {
 		close(ctrlC)
 	}()
 
-	doneChan := make(chan error, 1)
-	onError := func(err error) {
-		defer close(doneChan)
-		var closeErr *websocket.CloseError
-		if errors.As(err, &closeErr) {
-			if closeErr.Code == websocket.CloseNormalClosure {
-				return
-			}
-		}
-		level.Error(log).Log("msg", "error in websocket processing", "err", err)
-		doneChan <- err
-	}
-
 	events := plex.NewNotificationEvents()
 	events.OnPlaying(s.listener.onPlayingHandler)
 	events.OnTranscodeUpdate(s.listener.onTranscodeUpdate)
 
-	// TODO - Does this automatically reconnect on websocket failure?
-	conn.SubscribeToNotifications(events, ctrlC, onError)
-	select { // SubscribeToNotifications doesn't return error directly, so we read one from channel without blocking.
-	case err = <-doneChan:
-		return err
+	delay := minReconnectDelay
+	for {
+		connected, err := s.listener.subscribe(events, ctrlC)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if connected {
+			delay = minReconnectDelay
+		}
+
+		level.Warn(log).Log("msg", "plex websocket disconnected, reconnecting", "err", err, "delay", delay)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, maxReconnectDelay)
+	}
+}
+
+// subscribe connects to Plex's notification websocket and blocks until the
+// connection closes. It reports whether the connection was established, and
+// the error that ended it.
+func (l *plexListener) subscribe(events *plex.NotificationEvents, interrupt <-chan os.Signal) (bool, error) {
+	// SubscribeToNotifications reports errors only through this callback,
+	// and calls it once per subscription.
+	closed := make(chan error, 1)
+	l.conn.SubscribeToNotifications(events, interrupt, func(err error) { closed <- err })
+
+	// A failed dial calls the callback before SubscribeToNotifications returns.
+	select {
+	case err := <-closed:
+		return false, err
 	default:
-		// noop
 	}
 
-	level.Info(log).Log("msg", "Successfully connected", "machineID", s.ID, "server", s.Name)
+	level.Info(l.log).Log("msg", "Successfully connected", "machineID", l.server.ID, "server", l.server.Name)
 
-	return <-doneChan
+	return true, <-closed
 }
 
 func getSessionByID(sessions plex.CurrentSessions, sessionID string) *plex.Metadata {
