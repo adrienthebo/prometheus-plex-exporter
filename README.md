@@ -61,7 +61,7 @@ The exporter follows sessions through the Plex notification websocket. Each sess
 | `transcode_throttled` | gauge | 1 while Plex throttles the transcode because it is far enough ahead of playback |
 | `transcode_lead_seconds` | gauge | Seconds of media the transcode has ready past the position the player last reported |
 
-Players report their position about every 10 seconds, so while a session plays, `transcode_lead_seconds` reads high by up to the time since the last report. While a session buffers the position doesn't move, so the lead is accurate. A lead that grows while the session buffers means the player isn't fetching media Plex already has ready. A negative lead means the player is waiting on a position the transcode hasn't reached, such as after a seek.
+Players report their position about every 10 seconds, and every 20 to 30 seconds while Plex throttles the transcode. While a session plays, `transcode_lead_seconds` therefore reads high by up to the time since the last report. While a session buffers the position doesn't move, so the lead is accurate to within the 5 seconds between transcode updates. A lead that grows while the session buffers means the player isn't fetching media Plex already has ready. A negative lead means the player is waiting on a position the transcode hasn't reached, such as after a seek.
 
 The gauges disappear when a session stops. The counters remain for one to two minutes after it stops.
 

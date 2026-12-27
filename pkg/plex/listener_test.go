@@ -292,7 +292,8 @@ func TestListen_NotificationsDriveSessionMetrics(t *testing.T) {
 	f.setSessions(noSessionsBody)
 	send(stoppedFrame)
 	eventually(t, "gauges to drop after stop", func() bool {
-		return sample("session_bandwidth_kbps") == nil && sample("transcode_speed") == nil
+		return sample("session_bandwidth_kbps") == nil && sample("transcode_speed") == nil &&
+			sample("transcode_lead_seconds") == nil
 	})
 	waitFor("buffer_events_total", 2)
 	waitFor("plays_total", 1)
