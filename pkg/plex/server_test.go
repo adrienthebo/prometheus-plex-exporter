@@ -27,6 +27,8 @@ func TestRefreshBandwidth_UnchangedEntriesCountOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := &Server{ID: "bandwidth-id", Name: "bandwidth", Client: client, lastBandwidthAt: 999}
+	// The counter is global, so drop what earlier runs (-count) added.
+	metrics.MetricTransmittedBytesTotal.DeleteLabelValues("plex", server.Name, server.ID)
 
 	for range 3 {
 		if err := server.refreshBandwidth(); err != nil {
