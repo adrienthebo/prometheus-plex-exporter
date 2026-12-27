@@ -220,7 +220,7 @@ func (s *Server) refreshBandwidth() error {
 		return updates[i].At < updates[j].At
 	})
 
-	highest := 0
+	highest := s.lastBandwidthAt
 	for _, u := range updates {
 		if u.At > s.lastBandwidthAt {
 			metrics.MetricTransmittedBytesTotal.WithLabelValues("plex", s.Name, s.ID).Add(float64(u.Bytes))
