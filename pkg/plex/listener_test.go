@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,6 +80,9 @@ type fakePlex struct {
 	t      *testing.T
 	frames chan string
 	conns  chan struct{}
+	drop   chan struct{}
+
+	rejected atomic.Int32
 
 	mtx      sync.Mutex
 	sessions string
@@ -92,6 +96,7 @@ func newFakePlexWith(t *testing.T, f *fakePlex) *httptest.Server {
 	f.t = t
 	f.frames = make(chan string)
 	f.conns = make(chan struct{}, 1)
+	f.drop = make(chan struct{})
 	f.sessions = sessionsBody
 
 	mux := http.NewServeMux()
@@ -118,6 +123,7 @@ func (f *fakePlex) setSessions(body string) {
 
 func (f *fakePlex) notifications(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Plex-Token") != testToken {
+		f.rejected.Add(1)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -150,9 +156,43 @@ func (f *fakePlex) notifications(w http.ResponseWriter, r *http.Request) {
 				f.t.Errorf("write: %v", err)
 				return
 			}
+		case <-f.drop:
+			msg := websocket.FormatCloseMessage(websocket.CloseNormalClosure, "")
+			if err := c.WriteControl(websocket.CloseMessage, msg, time.Now().Add(time.Second)); err != nil {
+				f.t.Errorf("write close: %v", err)
+			}
+			return
 		case <-closed:
 			return
 		}
+	}
+}
+
+// waitForConnection waits for the listener to open a websocket to f.
+func waitForConnection(t *testing.T, f *fakePlex, listenErr <-chan error) {
+	t.Helper()
+
+	select {
+	case <-f.conns:
+	case err := <-listenErr:
+		t.Fatalf("Listen returned before connecting: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("listener never connected")
+	}
+}
+
+// stopListening cancels Listen and checks that it returns without an error.
+func stopListening(t *testing.T, cancel context.CancelFunc, listenErr <-chan error) {
+	t.Helper()
+
+	cancel()
+	select {
+	case err := <-listenErr:
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Listen didn't return after cancel")
 	}
 }
 
@@ -187,13 +227,7 @@ func TestListen_NotificationsDriveSessionMetrics(t *testing.T) {
 		listenErr <- server.Listen(ctx, log.NewNopLogger())
 	}()
 
-	select {
-	case <-f.conns:
-	case err := <-listenErr:
-		t.Fatalf("Listen returned before connecting: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("listener never connected")
-	}
+	waitForConnection(t, f, listenErr)
 
 	// Listen sets server.listener under the lock before dialing; taking
 	// the lock orders that write before Collect reads it.
@@ -260,19 +294,41 @@ func TestListen_NotificationsDriveSessionMetrics(t *testing.T) {
 	waitFor("buffer_events_total", 2)
 	waitFor("plays_total", 1)
 
-	cancel()
-	select {
-	case err := <-listenErr:
-		if err != nil {
-			t.Fatalf("Listen: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Listen didn't return after cancel")
-	}
+	stopListening(t, cancel, listenErr)
 }
 
-func TestListen_RejectedTokenReturnsError(t *testing.T) {
-	srv := newFakePlex(t)
+// Plex closes the notification websocket when it restarts. The listener
+// reconnects instead of returning.
+func TestListen_ReconnectsAfterPlexClosesWebsocket(t *testing.T) {
+	f := &fakePlex{}
+	srv := newFakePlexWith(t, f)
+
+	serverURL, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := newTestServer()
+	server.URL = serverURL
+	server.Token = testToken
+
+	ctx, cancel := context.WithCancel(context.Background())
+	listenErr := make(chan error, 1)
+	go func() {
+		listenErr <- server.Listen(ctx, log.NewNopLogger())
+	}()
+
+	waitForConnection(t, f, listenErr)
+	f.drop <- struct{}{}
+	waitForConnection(t, f, listenErr)
+
+	stopListening(t, cancel, listenErr)
+}
+
+// Plex, or a proxy in front of it, can reject the websocket handshake while
+// Plex restarts. The listener keeps retrying instead of returning.
+func TestListen_RetriesRejectedHandshake(t *testing.T) {
+	f := &fakePlex{}
+	srv := newFakePlexWith(t, f)
 
 	serverURL, err := url.Parse(srv.URL)
 	if err != nil {
@@ -282,17 +338,15 @@ func TestListen_RejectedTokenReturnsError(t *testing.T) {
 	server.URL = serverURL
 	server.Token = "wrong"
 
-	done := make(chan error, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	listenErr := make(chan error, 1)
 	go func() {
-		done <- server.Listen(context.Background(), log.NewNopLogger())
+		listenErr <- server.Listen(ctx, log.NewNopLogger())
 	}()
 
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Fatal("Listen succeeded with a rejected token")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Listen didn't return")
-	}
+	eventually(t, "a second handshake attempt", func() bool {
+		return f.rejected.Load() >= 2
+	})
+
+	stopListening(t, cancel, listenErr)
 }
