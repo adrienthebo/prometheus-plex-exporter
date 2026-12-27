@@ -165,6 +165,9 @@ func (s *Server) refreshServerInfo() error {
 		return err
 	}
 
+	// Drop the series for any earlier version or platform, so server_info
+	// reports only what Plex is running now.
+	metrics.ServerInfo.Reset()
 	metrics.ServerInfo.WithLabelValues("plex", s.Name, s.ID, resp.MediaContainer.Version, resp.MediaContainer.Platform, resp.MediaContainer.PlatformVersion).Set(1.0)
 
 	return nil
