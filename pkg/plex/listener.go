@@ -164,6 +164,7 @@ func (l *plexListener) onPlaying(c plex.NotificationContainer) error {
 			"timestamp", time.Duration(time.Millisecond)*time.Duration(n.ViewOffset))
 
 		l.activeSessions.Update(n.SessionKey, sessionState(n.State), session, &metadata.MediaContainer.Metadata[0])
+		l.activeSessions.UpdatePlayhead(n.SessionKey, time.Duration(n.ViewOffset)*time.Millisecond)
 		l.activeSessions.LinkTranscode(n.SessionKey, n.TranscodeSession)
 	}
 

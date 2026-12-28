@@ -44,13 +44,13 @@ const (
 		 "viewOffset":130000,"playQueueItemID":42,"playQueueID":7,"state":"stopped","transcodeSession":"abc123"}]}}`
 
 	transcodeUpdateFrame = `{"NotificationContainer":{"type":"transcodeSession.update","size":1,"TranscodeSession":[
-		{"key":"/transcode/sessions/abc123","throttled":false,"complete":false,"progress":12.5,"size":-22,"speed":3.2,
+		{"key":"/transcode/sessions/abc123","throttled":false,"complete":false,"progress":12.5,"size":-22,"speed":3.2,"maxOffsetAvailable":150.5,
 		 "error":false,"duration":2580000,"context":"streaming","sourceVideoCodec":"hevc","sourceAudioCodec":"eac3",
 		 "videoDecision":"transcode","audioDecision":"transcode","protocol":"dash","container":"mp4","videoCodec":"h264",
 		 "audioCodec":"aac","audioChannels":2,"transcodeHwRequested":true}]}}`
 
 	transcodeThrottledFrame = `{"NotificationContainer":{"type":"transcodeSession.update","size":1,"TranscodeSession":[
-		{"key":"/transcode/sessions/abc123","throttled":true,"complete":false,"progress":40,"speed":0,
+		{"key":"/transcode/sessions/abc123","throttled":true,"complete":false,"progress":40,"speed":0,"maxOffsetAvailable":185,
 		 "context":"streaming","videoDecision":"transcode","audioDecision":"transcode","protocol":"dash"}]}}`
 
 	// An event the exporter doesn't subscribe to.
@@ -262,11 +262,13 @@ func TestListen_NotificationsDriveSessionMetrics(t *testing.T) {
 	send(transcodeUpdateFrame)
 	waitFor("transcode_speed", 3.2)
 	waitFor("transcode_throttled", 0)
+	waitFor("transcode_lead_seconds", 30.5)
 
 	send(activityFrame)
 	send(playingFrame)
 	waitFor("plays_total", 1)
 	waitFor("buffer_events_total", 1)
+	waitFor("transcode_lead_seconds", 25.5)
 
 	m := sample("session_bandwidth_kbps")
 	if m == nil || value(m) != 9500 {
@@ -285,11 +287,13 @@ func TestListen_NotificationsDriveSessionMetrics(t *testing.T) {
 
 	send(bufferingFrame)
 	waitFor("buffer_events_total", 2)
+	waitFor("transcode_lead_seconds", 65)
 
 	f.setSessions(noSessionsBody)
 	send(stoppedFrame)
 	eventually(t, "gauges to drop after stop", func() bool {
-		return sample("session_bandwidth_kbps") == nil && sample("transcode_speed") == nil
+		return sample("session_bandwidth_kbps") == nil && sample("transcode_speed") == nil &&
+			sample("transcode_lead_seconds") == nil
 	})
 	waitFor("buffer_events_total", 2)
 	waitFor("plays_total", 1)

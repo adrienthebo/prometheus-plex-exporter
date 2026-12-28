@@ -24,5 +24,6 @@ require (
 )
 
 // Replace for fixes: https://github.com/jrudio/go-plex-client/pull/56
-// and https://github.com/jrudio/go-plex-client/pull/76
-replace github.com/jrudio/go-plex-client => github.com/adrienthebo/go-plex-client v0.0.0-20261226234246-7914066eafa1
+// and https://github.com/jrudio/go-plex-client/pull/76,
+// and for maxOffsetAvailable: https://github.com/adrienthebo/go-plex-client/pull/2
+replace github.com/jrudio/go-plex-client => github.com/adrienthebo/go-plex-client v0.0.0-20261227235211-d5c1bfc04e4c
