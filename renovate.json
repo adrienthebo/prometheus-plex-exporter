@@ -1,18 +1,5 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
-  "postUpdateOptions": ["gomodTidy", "gomodVendor"],
-  "packageRules": [
-    {
-      "description": "Update the Go version in CI and the Docker build image together.",
-      "matchDepNames": ["go", "golang"],
-      "groupName": "Go"
-    },
-    {
-      "description": "go.mod replaces this module with a fork, so its require version has no effect.",
-      "matchPackageNames": ["github.com/jrudio/go-plex-client"],
-      "matchDepTypes": ["require"],
-      "enabled": false
-    }
-  ]
+  "extends": ["security:only-security-updates"],
+  "postUpdateOptions": ["gomodTidy", "gomodVendor"]
 }
