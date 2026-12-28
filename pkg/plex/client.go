@@ -3,6 +3,7 @@ package plex
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -71,6 +72,12 @@ func (c *Client) Do(request *http.Request, data any) error {
 
 	if resp.StatusCode == 401 {
 		return ErrUnauthorized
+	}
+
+	// Plex may send a JSON body with an error status, which would otherwise
+	// decode as an empty result.
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("%s %s: plex returned %s", request.Method, request.URL.Path, resp.Status)
 	}
 
 	body, err := io.ReadAll(resp.Body)
