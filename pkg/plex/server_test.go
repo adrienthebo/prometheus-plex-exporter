@@ -135,6 +135,33 @@ func TestNewServer_RetriesUntilPlexAnswers(t *testing.T) {
 	}
 }
 
+// An error status fails the refresh even when its body is valid JSON, so
+// metrics keep the last known server labels.
+func TestRefresh_ErrorStatusWithJSONBodyFails(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprint(w, `{"MediaContainer":{}}`)
+	}))
+	defer api.Close()
+
+	client, err := NewClient(api.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{ID: "server-id", Name: "laurel", Client: client}
+	metrics.PlexUp.Set(1)
+
+	if err := server.refresh(); err == nil {
+		t.Fatal("refresh succeeded, want an error")
+	}
+	if server.Name != "laurel" || server.ID != "server-id" {
+		t.Fatalf("server = %q/%q, want laurel/server-id", server.Name, server.ID)
+	}
+	if got := plexUp(t); got != 0 {
+		t.Fatalf("plex_up = %v, want 0", got)
+	}
+}
+
 // Retrying can't fix a rejected token, so NewServer fails at once.
 func TestNewServer_RejectedTokenFails(t *testing.T) {
 	var attempts atomic.Int32
