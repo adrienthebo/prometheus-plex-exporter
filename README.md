@@ -96,7 +96,7 @@ metrics:
 
 # Development
 
-Install the pinned tools with `mise install`, then run `hk install` to check formatting, lint and commit messages on each commit. `hk check --all` runs the same checks that CI runs on pull requests, and `hk fix --all` applies gofmt and golangci-lint fixes.
+Install the pinned tools with `mise install`, then run `hk install` to check formatting, lint and commit messages on each commit. `hk check --all` runs the same formatting and lint checks that CI runs on pull requests, and `hk fix --all` applies gofmt and golangci-lint fixes.
 
 # Releasing
 

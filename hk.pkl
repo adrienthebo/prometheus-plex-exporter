@@ -21,10 +21,12 @@ hooks {
     }
     ["pre-commit"] {
         fix = true
+        // Linters run on the whole working tree, so stash unstaged changes
+        // to keep fixes from staging them.
+        stash = "git"
         steps = linters
     }
     ["fix"] {
-        fix = true
         steps = linters
     }
     ["check"] {
