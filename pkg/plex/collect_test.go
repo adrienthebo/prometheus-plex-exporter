@@ -474,7 +474,7 @@ func TestCollect_ServesLastLibrariesWhileRefreshWaitsOnPlex(t *testing.T) {
 	server := newTestServer()
 	server.Client = client
 
-	go server.Refresh()
+	go server.Refresh() //nolint:errcheck // The refresh waits on the stub until the test ends; only scrapes are under test.
 	<-requested
 
 	registry := prometheus.NewPedanticRegistry()

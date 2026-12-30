@@ -1,0 +1,35 @@
+amends "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/builtins/go_fmt.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/builtins/golangci_lint.pkl"
+
+exclude = "vendor"
+
+local linters = new Mapping<String, Step> {
+    ["go_fmt"] = go_fmt.go_fmt
+    ["golangci_lint"] = golangci_lint.golangci_lint
+}
+
+hooks {
+    ["commit-msg"] {
+        steps {
+            // fixup! commits are squashed before merge, and CI rejects any
+            // that remain on a pull request.
+            ["conventional_commit"] {
+                check = "cog verify --ignore-merge-commits --ignore-fixup-commits --file {{commit_msg_file}}"
+            }
+        }
+    }
+    ["pre-commit"] {
+        fix = true
+        // Linters run on the whole working tree, so stash unstaged changes
+        // to keep fixes from staging them.
+        stash = "git"
+        steps = linters
+    }
+    ["fix"] {
+        steps = linters
+    }
+    ["check"] {
+        steps = linters
+    }
+}

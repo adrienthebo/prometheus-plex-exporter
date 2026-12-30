@@ -88,10 +88,6 @@ type fakePlex struct {
 	sessions string
 }
 
-func newFakePlex(t *testing.T) *httptest.Server {
-	return newFakePlexWith(t, &fakePlex{})
-}
-
 func newFakePlexWith(t *testing.T, f *fakePlex) *httptest.Server {
 	f.t = t
 	f.frames = make(chan string)
@@ -104,10 +100,10 @@ func newFakePlexWith(t *testing.T, f *fakePlex) *httptest.Server {
 	mux.HandleFunc("/status/sessions", func(w http.ResponseWriter, r *http.Request) {
 		f.mtx.Lock()
 		defer f.mtx.Unlock()
-		w.Write([]byte(f.sessions))
+		_, _ = w.Write([]byte(f.sessions))
 	})
 	mux.HandleFunc("/library/metadata/5001", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(metadataBody))
+		_, _ = w.Write([]byte(metadataBody))
 	})
 
 	srv := httptest.NewServer(mux)
@@ -232,7 +228,7 @@ func TestListen_NotificationsDriveSessionMetrics(t *testing.T) {
 	// Listen sets server.listener under the lock before dialing; taking
 	// the lock orders that write before Collect reads it.
 	server.mtx.Lock()
-	server.mtx.Unlock()
+	server.mtx.Unlock() //nolint:staticcheck // SA2001: the empty critical section is the ordering described above.
 
 	sample := func(name string) *dto.Metric {
 		return find(gather(t, server), name, testSessionKey)

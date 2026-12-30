@@ -57,6 +57,20 @@ jobs:
         cache: false
     - run: go test -mod vendor -race ./...
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - uses: jdx/mise-action@v5
+    - run: hk check --all
+    # A pull request checks out its merge commit, whose parents are the base
+    # branch and the pull request's head.
+    - name: Check commit messages follow Conventional Commits
+      if: github.event_name == 'pull_request'
+      run: cog check --ignore-merge-commits HEAD^1..HEAD^2
+
   publish:
     runs-on: ubuntu-latest
     needs: [build, test]

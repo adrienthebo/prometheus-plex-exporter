@@ -94,6 +94,10 @@ metrics:
           password: <Your Grafana.com API Key>
 ```
 
+# Development
+
+Install the pinned tools with `mise install`, then run `hk install` to check formatting, lint and commit messages on each commit. `hk check --all` runs the same formatting and lint checks that CI runs on pull requests, and `hk fix --all` applies gofmt and golangci-lint fixes.
+
 # Releasing
 
 1. Fetch tags with `git fetch --tags`, then prepend the release's changes to `CHANGELOG.md` with `git cliff --unreleased --tag vX.Y.Z --prepend CHANGELOG.md`, and add highlights by hand if they help.

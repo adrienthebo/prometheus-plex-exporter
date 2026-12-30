@@ -1,0 +1,5 @@
+[tools]
+cocogitto = "7.0.0"
+go = "1.27.5"
+golangci-lint = "2.16.0"
+hk = "2.19.0"
