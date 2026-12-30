@@ -8,9 +8,3 @@ linters:
   exclusions:
     presets:
       - std-error-handling
-    rules:
-      # Tests ignore errors from stub handler writes and background calls,
-      # since a failure there shows up as a failed assertion.
-      - path: _test\.go
-        linters:
-          - errcheck

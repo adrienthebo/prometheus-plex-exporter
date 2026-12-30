@@ -63,7 +63,7 @@ func (f *fakePlexTV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	json.NewEncoder(w).Encode(map[string]any{
+	_ = json.NewEncoder(w).Encode(map[string]any{
 		"id":        testPINID,
 		"code":      testPINCode,
 		"expiresIn": 1800,

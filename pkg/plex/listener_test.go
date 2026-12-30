@@ -100,10 +100,10 @@ func newFakePlexWith(t *testing.T, f *fakePlex) *httptest.Server {
 	mux.HandleFunc("/status/sessions", func(w http.ResponseWriter, r *http.Request) {
 		f.mtx.Lock()
 		defer f.mtx.Unlock()
-		w.Write([]byte(f.sessions))
+		_, _ = w.Write([]byte(f.sessions))
 	})
 	mux.HandleFunc("/library/metadata/5001", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(metadataBody))
+		_, _ = w.Write([]byte(metadataBody))
 	})
 
 	srv := httptest.NewServer(mux)
