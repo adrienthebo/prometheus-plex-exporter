@@ -1,0 +1,16 @@
+version: "2"
+
+linters:
+  settings:
+    errcheck:
+      exclude-functions:
+        - (github.com/go-kit/log.Logger).Log
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # Tests ignore errors from stub handler writes and background calls,
+      # since a failure there shows up as a failed assertion.
+      - path: _test\.go
+        linters:
+          - errcheck
