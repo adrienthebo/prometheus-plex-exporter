@@ -44,6 +44,8 @@ prom-plex-exporter:
     PLEX_TOKEN: <Your Plex server admin token>
 ```
 
+`latest` is the most recent release. Releases are also tagged by version, such as `0.2.0` and `0.2`. Every push to `main` publishes `main` and `sha-<commit>`.
+
 A sample dashboard can be found in the [examples](examples/dashboards/Media%20Server.json)
 
 # Session Metrics
@@ -91,3 +93,11 @@ metrics:
           username: <Your Metrics instance ID>
           password: <Your Grafana.com API Key>
 ```
+
+# Releasing
+
+1. Fetch tags with `git fetch --tags`, then prepend the release's changes to `CHANGELOG.md` with `git cliff --unreleased --tag vX.Y.Z --prepend CHANGELOG.md`, and add highlights by hand if they help.
+2. Merge that change as `chore(changelog): prepare vX.Y.Z release`.
+3. Tag the merge commit `vX.Y.Z` and push the tag. CI publishes the image and creates a GitHub release from that version's `CHANGELOG.md` section.
+
+Commit subjects must follow [Conventional Commits](https://www.conventionalcommits.org/). git-cliff leaves out any commit that doesn't.
