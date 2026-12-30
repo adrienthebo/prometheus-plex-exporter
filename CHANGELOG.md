@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - 2026-12-27
+## [0.2.0] - 2026-12-29
 
 First release from this fork, with the changes since v0.1.0.
 
@@ -26,6 +26,7 @@ First release from this fork, with the changes since v0.1.0.
 - **listener**: Reconnect to Plex instead of exiting when the websocket closes (e9f5b9c)
 - **server**: Retry Plex at startup and report plex_up (de3e3f3)
 - **deps**: Update module github.com/gorilla/websocket to v1.5.3 (d861caf)
+- **server**: Treat any error status from Plex as a failed refresh (6fb0dc8)
 
 ### Documentation
 - **readme**: Note slower position reports while throttled (0a231a4)
